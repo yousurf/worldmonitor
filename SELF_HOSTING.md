@@ -33,7 +33,7 @@ The dashboard works out of the box with public data sources (earthquakes, weathe
 This fork is wired for the April 2026 OSINTG brief:
 
 - LiteLLM is the preferred model gateway.
-- Ollama remains the local model server behind LiteLLM.
+- Native Ollama/Lemonade also works directly for a first local run.
 - WM Analyst supports the "one story, three headlines, three meanings" framing workflow.
 - Private self-hosting can unlock analyst panels without commercial subscription checks.
 
@@ -55,6 +55,20 @@ LLM_REASONING_MODEL=local-osint
 ```
 
 Route `local-osint` inside LiteLLM to your current Ollama default, then add OpenRouter as a paid fallback. Keep Tavily, Brave, Serper, and SearXNG in the Ask Console layer rather than hard-coding one search provider into the dashboard.
+
+If you are not running LiteLLM yet, point the analyst layer straight at a local
+Ollama/Lemonade server:
+
+```bash
+OLLAMA_API_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=Qwen3.6-35B-A3B-GGUF:latest
+OLLAMA_NUM_CTX=232166
+
+LLM_TOOL_PROVIDER=ollama
+LLM_TOOL_MODEL=Qwen3.6-35B-A3B-GGUF:latest
+LLM_REASONING_PROVIDER=ollama
+LLM_REASONING_MODEL=Qwen3.6-35B-A3B-GGUF:latest
+```
 
 ## 🔑 API Keys
 

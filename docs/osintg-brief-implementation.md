@@ -23,7 +23,7 @@ The model provider order is now:
 4. `openrouter`
 5. `groq`
 
-Use LiteLLM as the stable OpenAI-compatible endpoint and route its `local-osint` model to the active Ollama model.
+Use LiteLLM as the stable OpenAI-compatible endpoint and route its `local-osint` model to the active Ollama model. For a first local workstation run, the `ollama` provider can also call native Ollama/Lemonade `/api/chat` directly.
 
 Recommended private local env:
 
@@ -37,6 +37,19 @@ LLM_TOOL_PROVIDER=litellm
 LLM_TOOL_MODEL=local-osint
 LLM_REASONING_PROVIDER=litellm
 LLM_REASONING_MODEL=local-osint
+```
+
+Direct local Ollama/Lemonade bootstrap:
+
+```bash
+OLLAMA_API_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=Qwen3.6-35B-A3B-GGUF:latest
+OLLAMA_NUM_CTX=232166
+
+LLM_TOOL_PROVIDER=ollama
+LLM_TOOL_MODEL=Qwen3.6-35B-A3B-GGUF:latest
+LLM_REASONING_PROVIDER=ollama
+LLM_REASONING_MODEL=Qwen3.6-35B-A3B-GGUF:latest
 ```
 
 ## Frame Lab Motif
