@@ -10,6 +10,13 @@ import { validateUserApiKey } from './user-api-key';
  * (e.g. framework/systemAppend) should only be honored for premium callers.
  */
 export async function isCallerPremium(request: Request): Promise<boolean> {
+  if (
+    process.env.WORLDMONITOR_SELF_HOSTED === 'true' ||
+    process.env.WORLDMONITOR_DISABLE_PRO_GATE === 'true'
+  ) {
+    return true;
+  }
+
   // Browser tester keys — validateApiKey returns required:false for trusted origins
   // even when a valid key is present, so we check the header directly first.
   const wmKey =

@@ -13,6 +13,7 @@ declare const __BUILD_HASH__: string;
 interface ImportMetaEnv {
   readonly VITE_SENTRY_DSN?: string;
   readonly VITE_WS_API_URL?: string;
+  readonly VITE_WORLDMONITOR_SELF_HOSTED?: string;
 }
 
 interface ImportMeta {

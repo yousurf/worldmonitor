@@ -7,6 +7,9 @@ const originalFetch = globalThis.fetch;
 const originalGroqApiKey = process.env.GROQ_API_KEY;
 const originalOpenRouterApiKey = process.env.OPENROUTER_API_KEY;
 const originalOllamaApiUrl = process.env.OLLAMA_API_URL;
+const originalLitellmApiUrl = process.env.LITELLM_API_URL;
+const originalLitellmApiKey = process.env.LITELLM_API_KEY;
+const originalLitellmMasterKey = process.env.LITELLM_MASTER_KEY;
 const originalLlmApiUrl = process.env.LLM_API_URL;
 const originalLlmApiKey = process.env.LLM_API_KEY;
 
@@ -22,6 +25,15 @@ afterEach(() => {
   if (originalOllamaApiUrl === undefined) delete process.env.OLLAMA_API_URL;
   else process.env.OLLAMA_API_URL = originalOllamaApiUrl;
 
+  if (originalLitellmApiUrl === undefined) delete process.env.LITELLM_API_URL;
+  else process.env.LITELLM_API_URL = originalLitellmApiUrl;
+
+  if (originalLitellmApiKey === undefined) delete process.env.LITELLM_API_KEY;
+  else process.env.LITELLM_API_KEY = originalLitellmApiKey;
+
+  if (originalLitellmMasterKey === undefined) delete process.env.LITELLM_MASTER_KEY;
+  else process.env.LITELLM_MASTER_KEY = originalLitellmMasterKey;
+
   if (originalLlmApiUrl === undefined) delete process.env.LLM_API_URL;
   else process.env.LLM_API_URL = originalLlmApiUrl;
 
@@ -30,10 +42,51 @@ afterEach(() => {
 });
 
 describe('callLlm', () => {
-  it('preserves the default provider order', async () => {
+  it('routes through LiteLLM without requiring a bearer token', async () => {
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.OLLAMA_API_URL;
+    process.env.LITELLM_API_URL = 'http://localhost:4000/v1/chat/completions';
+    delete process.env.LITELLM_API_KEY;
+    delete process.env.LITELLM_MASTER_KEY;
+    delete process.env.LLM_API_URL;
+    delete process.env.LLM_API_KEY;
+
+    let observedAuth: string | null | undefined;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+      if ((init?.method || 'GET') === 'GET') {
+        return new Response('', { status: 200 });
+      }
+
+      const headers = new Headers(init?.headers);
+      observedAuth = headers.get('Authorization');
+      assert.equal(url, 'http://localhost:4000/v1/chat/completions');
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: 'local response' } }],
+        usage: { total_tokens: 7 },
+      }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await callLlm({
+      messages: [{ role: 'user', content: 'Summarize the setup.' }],
+    });
+
+    assert.ok(result);
+    assert.equal(result.provider, 'litellm');
+    assert.equal(result.model, 'local-osint');
+    assert.equal(observedAuth, null);
+  });
+
+  it('prefers local/open gateway providers before hosted fallbacks', async () => {
     process.env.GROQ_API_KEY = 'groq-test-key';
     process.env.OPENROUTER_API_KEY = 'or-test-key';
     delete process.env.OLLAMA_API_URL;
+    delete process.env.LITELLM_API_URL;
+    delete process.env.LITELLM_API_KEY;
+    delete process.env.LITELLM_MASTER_KEY;
     delete process.env.LLM_API_URL;
     delete process.env.LLM_API_KEY;
 
@@ -65,10 +118,10 @@ describe('callLlm', () => {
     });
 
     assert.ok(result);
-    assert.equal(result.provider, 'groq');
-    assert.equal(result.model, 'llama-3.1-8b-instant');
+    assert.equal(result.provider, 'openrouter');
+    assert.equal(result.model, 'google/gemini-2.5-flash');
     assert.deepEqual(postUrls.filter(url => url.includes('/chat/completions')), [
-      'https://api.groq.com/openai/v1/chat/completions',
+      'https://openrouter.ai/api/v1/chat/completions',
     ]);
   });
 
@@ -76,6 +129,9 @@ describe('callLlm', () => {
     process.env.GROQ_API_KEY = 'groq-test-key';
     process.env.OPENROUTER_API_KEY = 'or-test-key';
     delete process.env.OLLAMA_API_URL;
+    delete process.env.LITELLM_API_URL;
+    delete process.env.LITELLM_API_KEY;
+    delete process.env.LITELLM_MASTER_KEY;
     delete process.env.LLM_API_URL;
     delete process.env.LLM_API_KEY;
 
@@ -124,6 +180,9 @@ describe('callLlm', () => {
     process.env.GROQ_API_KEY = 'groq-test-key';
     process.env.OPENROUTER_API_KEY = 'or-test-key';
     delete process.env.OLLAMA_API_URL;
+    delete process.env.LITELLM_API_URL;
+    delete process.env.LITELLM_API_KEY;
+    delete process.env.LITELLM_MASTER_KEY;
     delete process.env.LLM_API_URL;
     delete process.env.LLM_API_KEY;
 

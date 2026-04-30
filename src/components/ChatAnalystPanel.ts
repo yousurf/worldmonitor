@@ -16,6 +16,7 @@ interface QuickAction {
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
+  { label: 'Frames',     icon: '◇', query: 'Take the top current story and give me one story, three headlines, three meanings' },
   { label: 'Situation',  icon: '🌍', query: "Summarize today's geopolitical situation" },
   { label: 'Markets',    icon: '📈', query: 'Key market moves, macro signals, and commodity moves today' },
   { label: 'Conflicts',  icon: '⚔️',  query: 'Top active conflicts and military developments' },
@@ -113,7 +114,7 @@ export class ChatAnalystPanel extends Panel {
     const inputRow = h('div', { className: 'chat-analyst-input-row' });
     const textarea = document.createElement('textarea');
     textarea.className = 'chat-analyst-input';
-    textarea.placeholder = 'Ask the analyst...';
+    textarea.placeholder = 'Ask the analyst, or request three frames for a story...';
     textarea.rows = 2;
     this.inputEl = textarea;
 
@@ -194,7 +195,7 @@ export class ChatAnalystPanel extends Panel {
     const bubble = h('div', { className: 'chat-msg chat-msg-assistant' },
       h('div', { className: 'chat-msg-label' }, 'ANALYST'),
       h('div', { className: 'chat-msg-body' },
-        'Ready. I have live context across geopolitical, market, military, and economic domains. Ask anything.',
+        'Ready. I have live context across geopolitical, market, military, and economic domains. Ask anything, or ask for one story, three headlines, three meanings.',
       ),
     );
     replaceChildren(this.messagesEl, bubble);

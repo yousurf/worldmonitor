@@ -1157,6 +1157,7 @@ export const FREE_MAX_SOURCES = 80;
  * Mirrors the entitlement checks in panel-layout.ts (single source of truth).
  */
 export function isPanelEntitled(key: string, config: PanelConfig, isPro = false): boolean {
+  if (import.meta.env.VITE_WORLDMONITOR_SELF_HOSTED === 'true') return true;
   if (!config.premium) return true;
   // Dodo entitlements unlock all premium panels
   if (isEntitled()) return true;

@@ -91,6 +91,11 @@ export async function reprobeAll(): Promise<void> {
 export function warmHealthCache(): void {
   const providerUrls: string[] = [];
 
+  const litellmUrl = typeof process !== 'undefined'
+    ? process.env?.LITELLM_API_URL
+    : undefined;
+  if (litellmUrl) providerUrls.push(litellmUrl);
+
   const ollamaUrl = typeof process !== 'undefined'
     ? (process.env?.OLLAMA_API_URL || process.env?.LLM_API_URL)
     : undefined;

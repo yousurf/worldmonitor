@@ -28,6 +28,34 @@ open http://localhost:3000
 
 The dashboard works out of the box with public data sources (earthquakes, weather, conflicts, etc.). API keys unlock additional data feeds.
 
+## OSINTG Local-First Defaults
+
+This fork is wired for the April 2026 OSINTG brief:
+
+- LiteLLM is the preferred model gateway.
+- Ollama remains the local model server behind LiteLLM.
+- WM Analyst supports the "one story, three headlines, three meanings" framing workflow.
+- Private self-hosting can unlock analyst panels without commercial subscription checks.
+
+For a private local install, add these values to `.env.local` or your Compose override:
+
+```env
+WORLDMONITOR_SELF_HOSTED=true
+VITE_WORLDMONITOR_SELF_HOSTED=true
+
+LITELLM_API_URL=http://localhost:4000/v1/chat/completions
+LITELLM_API_KEY=
+LITELLM_MASTER_KEY=sk-worldview-local
+LITELLM_MODEL=local-osint
+
+LLM_TOOL_PROVIDER=litellm
+LLM_TOOL_MODEL=local-osint
+LLM_REASONING_PROVIDER=litellm
+LLM_REASONING_MODEL=local-osint
+```
+
+Route `local-osint` inside LiteLLM to your current Ollama default, then add OpenRouter as a paid fallback. Keep Tavily, Brave, Serper, and SearXNG in the Ask Console layer rather than hard-coding one search provider into the dashboard.
+
 ## 🔑 API Keys
 
 Create a `docker-compose.override.yml` to inject your keys. This file is **gitignored** — your secrets stay local.
