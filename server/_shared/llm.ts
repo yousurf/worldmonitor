@@ -7,9 +7,11 @@ export interface ProviderCredentials {
   model: string;
   headers: Record<string, string>;
   extraBody?: Record<string, unknown>;
+  wireFormat?: 'openai' | 'ollama';
 }
 
 export type LlmProviderName = 'litellm' | 'ollama' | 'groq' | 'openrouter' | 'generic';
+type LlmMessage = { role: string; content: string };
 
 export interface ProviderCredentialOverrides {
   model?: string;
@@ -68,10 +70,10 @@ export function getProviderCredentials(
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
     return {
-      apiUrl: new URL('/v1/chat/completions', baseUrl).toString(),
+      apiUrl: new URL('/api/chat', baseUrl).toString(),
       model: overrides.model || process.env.OLLAMA_MODEL || 'llama3.1:8b',
       headers,
-      extraBody: { think: false },
+      wireFormat: 'ollama',
     };
   }
 
@@ -120,6 +122,45 @@ export function getProviderCredentials(
   return null;
 }
 
+function getConfiguredContextWindow(): number | undefined {
+  const raw = process.env.OLLAMA_NUM_CTX || process.env.LLM_CONTEXT_TOKENS || '';
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+}
+
+function buildChatBody(
+  creds: ProviderCredentials,
+  messages: LlmMessage[],
+  temperature: number,
+  maxTokens: number,
+  stream: boolean,
+): Record<string, unknown> {
+  if (creds.wireFormat === 'ollama') {
+    const options: Record<string, number> = {};
+    if (Number.isFinite(temperature)) options.temperature = temperature;
+    if (Number.isFinite(maxTokens) && maxTokens > 0) options.num_predict = maxTokens;
+    const numCtx = getConfiguredContextWindow();
+    if (numCtx) options.num_ctx = numCtx;
+
+    return {
+      ...creds.extraBody,
+      model: creds.model,
+      messages,
+      stream,
+      options,
+    };
+  }
+
+  return {
+    ...creds.extraBody,
+    model: creds.model,
+    messages,
+    temperature,
+    max_tokens: maxTokens,
+    ...(stream ? { stream: true } : {}),
+  };
+}
+
 export function stripThinkingTags(text: string): string {
   let s = text
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
@@ -146,7 +187,7 @@ const PROVIDER_CHAIN = ['litellm', 'ollama', 'generic', 'openrouter', 'groq'] as
 const PROVIDER_SET = new Set<string>(PROVIDER_CHAIN);
 
 export interface LlmCallOptions {
-  messages: Array<{ role: string; content: string }>;
+  messages: LlmMessage[];
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
@@ -297,14 +338,7 @@ export function callLlmReasoningStream(opts: LlmStreamOptions): ReadableStream<U
           const resp = await fetch(creds.apiUrl, {
             method: 'POST',
             headers: { ...creds.headers, 'User-Agent': CHROME_UA },
-            body: JSON.stringify({
-              ...creds.extraBody,
-              model: creds.model,
-              messages,
-              temperature,
-              max_tokens: maxTokens,
-              stream: true,
-            }),
+            body: JSON.stringify(buildChatBody(creds, messages, temperature, maxTokens, true)),
             signal: activeController.signal,
           });
           // Timeout stays active — it must bound the streaming body read, not just the connection
@@ -328,6 +362,24 @@ export function callLlmReasoningStream(opts: LlmStreamOptions): ReadableStream<U
             const lines = buf.split('\n');
             buf = lines.pop() ?? '';
             for (const line of lines) {
+              if (creds.wireFormat === 'ollama') {
+                const payload = line.trim();
+                if (!payload) continue;
+                try {
+                  const chunk = JSON.parse(payload) as {
+                    done?: boolean;
+                    message?: { content?: string };
+                  };
+                  const delta = chunk.message?.content;
+                  if (delta) {
+                    hasContent = true;
+                    emit({ delta });
+                  }
+                  if (chunk.done) { providerDone = true; break; }
+                } catch { /* malformed chunk — skip */ }
+                continue;
+              }
+
               if (!line.startsWith('data: ')) continue;
               const payload = line.slice(6).trim();
               if (payload === '[DONE]') { providerDone = true; break; }
@@ -423,13 +475,7 @@ export async function callLlm(opts: LlmCallOptions): Promise<LlmCallResult | nul
       const resp = await fetch(creds.apiUrl, {
         method: 'POST',
         headers: { ...creds.headers, 'User-Agent': CHROME_UA },
-        body: JSON.stringify({
-          ...creds.extraBody,
-          model: creds.model,
-          messages,
-          temperature,
-          max_tokens: maxTokens,
-        }),
+        body: JSON.stringify(buildChatBody(creds, messages, temperature, maxTokens, false)),
         signal: AbortSignal.timeout(timeoutMs),
       });
 
@@ -442,15 +488,22 @@ export async function callLlm(opts: LlmCallOptions): Promise<LlmCallResult | nul
       const data = (await resp.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
         usage?: { total_tokens?: number };
+        message?: { content?: string };
+        prompt_eval_count?: number;
+        eval_count?: number;
       };
 
-      let content = data.choices?.[0]?.message?.content?.trim() || '';
+      let content = (creds.wireFormat === 'ollama'
+        ? data.message?.content
+        : data.choices?.[0]?.message?.content)?.trim() || '';
       if (!content) {
         if (forcedProvider) return null;
         continue;
       }
 
-      const tokens = data.usage?.total_tokens ?? 0;
+      const tokens = creds.wireFormat === 'ollama'
+        ? (data.prompt_eval_count ?? 0) + (data.eval_count ?? 0)
+        : data.usage?.total_tokens ?? 0;
 
       if (shouldStrip) {
         content = stripThinkingTags(content);

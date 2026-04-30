@@ -7,6 +7,8 @@ const originalFetch = globalThis.fetch;
 const originalGroqApiKey = process.env.GROQ_API_KEY;
 const originalOpenRouterApiKey = process.env.OPENROUTER_API_KEY;
 const originalOllamaApiUrl = process.env.OLLAMA_API_URL;
+const originalOllamaModel = process.env.OLLAMA_MODEL;
+const originalOllamaNumCtx = process.env.OLLAMA_NUM_CTX;
 const originalLitellmApiUrl = process.env.LITELLM_API_URL;
 const originalLitellmApiKey = process.env.LITELLM_API_KEY;
 const originalLitellmMasterKey = process.env.LITELLM_MASTER_KEY;
@@ -25,6 +27,12 @@ afterEach(() => {
   if (originalOllamaApiUrl === undefined) delete process.env.OLLAMA_API_URL;
   else process.env.OLLAMA_API_URL = originalOllamaApiUrl;
 
+  if (originalOllamaModel === undefined) delete process.env.OLLAMA_MODEL;
+  else process.env.OLLAMA_MODEL = originalOllamaModel;
+
+  if (originalOllamaNumCtx === undefined) delete process.env.OLLAMA_NUM_CTX;
+  else process.env.OLLAMA_NUM_CTX = originalOllamaNumCtx;
+
   if (originalLitellmApiUrl === undefined) delete process.env.LITELLM_API_URL;
   else process.env.LITELLM_API_URL = originalLitellmApiUrl;
 
@@ -42,6 +50,55 @@ afterEach(() => {
 });
 
 describe('callLlm', () => {
+  it('routes through native Ollama chat and passes the configured context window', async () => {
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    process.env.OLLAMA_API_URL = 'http://localhost:11434';
+    process.env.OLLAMA_MODEL = 'Qwen3.6-35B-A3B-GGUF:latest';
+    process.env.OLLAMA_NUM_CTX = '232166';
+    delete process.env.LITELLM_API_URL;
+    delete process.env.LITELLM_API_KEY;
+    delete process.env.LITELLM_MASTER_KEY;
+    delete process.env.LLM_API_URL;
+    delete process.env.LLM_API_KEY;
+
+    let observedBody: Record<string, unknown> | undefined;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+      if ((init?.method || 'GET') === 'GET') {
+        return new Response('', { status: 200 });
+      }
+
+      observedBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      assert.equal(url, 'http://localhost:11434/api/chat');
+      return new Response(JSON.stringify({
+        message: { content: 'OSINTG_READY' },
+        prompt_eval_count: 2,
+        eval_count: 3,
+      }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await callLlm({
+      provider: 'ollama',
+      messages: [{ role: 'user', content: 'Reply ready.' }],
+      maxTokens: 16,
+    });
+
+    assert.ok(result);
+    assert.equal(result.provider, 'ollama');
+    assert.equal(result.model, 'Qwen3.6-35B-A3B-GGUF:latest');
+    assert.equal(result.content, 'OSINTG_READY');
+    assert.equal(result.tokens, 5);
+    assert.equal(observedBody?.stream, false);
+    assert.deepEqual(observedBody?.options, {
+      temperature: 0.3,
+      num_predict: 16,
+      num_ctx: 232166,
+    });
+  });
+
   it('routes through LiteLLM without requiring a bearer token', async () => {
     delete process.env.GROQ_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
